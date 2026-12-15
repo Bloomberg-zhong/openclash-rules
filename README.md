@@ -177,6 +177,8 @@ rules/singapore.yaml：massive.com、盈透 / IBKR 常用域名
 ```text
 taifanbo.com
 taifanbo.top
+comb-ai.top（官网 / cloud / demo，火山引擎）
+zhumiai.com
 ```
 
 ## 推荐原则
