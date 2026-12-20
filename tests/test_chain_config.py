@@ -1,3 +1,4 @@
+import re
 import sys
 import unittest
 from pathlib import Path
@@ -36,6 +37,7 @@ AI_RULES = [
     f"RULE-SET,openai,{AI_POLICY}",
     f"GEOSITE,openai,{AI_POLICY}",
 ]
+MUSE_RULE = "RULE-SET,muse,🦋 Muse"
 DOMESTIC_DOH = ["https://223.5.5.5/dns-query", "https://1.12.12.12/dns-query"]
 RESIDENTIAL_ENV = [
     "RESIDENTIAL_SERVER",
@@ -147,11 +149,15 @@ class ChainConfigTests(unittest.TestCase):
         ai_start = rules.index(AI_RULES[0])
         self.assertEqual(rules[ai_start : ai_start + 4], AI_RULES)
 
-        # AI 规则前面只允许出现 REJECT，或只匹配 Tailscale 的放行规则，
+        # AI 规则前面只允许出现 REJECT、只匹配 Tailscale 的放行规则，
+        # 或 Muse 规则集（下面核对它不含任何 Claude / OpenAI 域名），
         # 这些都不可能把 Claude / OpenAI 送到普通节点或直连。
+        muse = (ROOT / "rules" / "muse.yaml").read_text(encoding="utf-8").lower()
+        for word in ["anthropic", "claude", "openai", "chatgpt", "oai"]:
+            self.assertNotIn(word, muse)
         for rule in rules[:ai_start]:
             self.assertTrue(
-                rule.endswith(",REJECT") or rule in TAILSCALE_RULES,
+                rule.endswith(",REJECT") or rule in TAILSCALE_RULES or rule == MUSE_RULE,
                 f"rule ahead of AI rules may divert AI traffic: {rule}",
             )
 
@@ -218,15 +224,17 @@ class ChainConfigTests(unittest.TestCase):
         # 真实凭据只填在路由器的模块环境变量里，仓库只保留变量引用。
         self.assertNotIn("__RESIDENTIAL_", module)
 
-        # 前置直接用模板里的 🇸🇬 SG，模块不再自建前置组。
-        self.assertNotIn("proxy-groups+:", module)
+        # 前置直接用模板里的 🇸🇬 SG / 🇯🇵 JP，模块不自建前置组；唯一新增的组是 🦋 Muse。
+        added = module.split("proxy-groups+:", 1)[1]
+        self.assertEqual(re.findall(r"- name: '([^']+)'", added), ["🦋 Muse"])
         upstream = (ROOT / "upstream" / "metafenliu.ini").read_text(encoding="utf-8")
         self.assertIn(f"custom_proxy_group={FRONT_GROUP}`url-test`", upstream)
 
         proxy_block = module.split("proxies+:", 1)[1].split("proxy-groups*:", 1)[0]
         chain_entries = proxy_block.split("  - name: ")[1:]
         self.assertEqual(
-            [entry.splitlines()[0].strip("'") for entry in chain_entries], [CHAIN_PROXY]
+            [entry.splitlines()[0].strip("'") for entry in chain_entries],
+            [CHAIN_PROXY, "链式代理-日本住宅"],
         )
         entry = chain_entries[0]
         self.assertIn(f"dialer-proxy: '{FRONT_GROUP}'", entry)
@@ -247,7 +255,7 @@ class ChainConfigTests(unittest.TestCase):
         self.assertEqual(actual_credentials, expected_credentials)
 
         # AI 组覆写后只能包含住宅链，不能出现普通节点或 DIRECT。
-        ai_set_block = module.split("proxy-groups*:", 1)[1]
+        ai_set_block = module.split("proxy-groups*:", 1)[1].split("proxy-groups+:", 1)[0]
         members = [
             line.strip()[2:].strip("'")
             for line in ai_set_block.split("    proxies:", 1)[1].splitlines()[1:]
@@ -336,3 +344,26 @@ class ChainConfigTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+
+class MuseChainTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.module = read_module()
+
+    def test_muse_goes_japan_before_ai_and_ai_rules_unchanged(self) -> None:
+        rules = read_prepended_rules(self.module)
+        muse = rules.index("RULE-SET,muse,🦋 Muse")
+        self.assertLess(muse, rules.index(AI_RULES[0]))
+        self.assertGreater(muse, rules.index("DST-PORT,853,REJECT"))
+        self.assertEqual(rules[-4:], AI_RULES)
+
+    def test_muse_group_only_has_japan_chain(self) -> None:
+        group = self.module.split("proxy-groups+:", 1)[1]
+        self.assertIn("'🦋 Muse'", group)
+        self.assertEqual([l.strip() for l in group.splitlines() if l.strip().startswith("- '")],
+                         ["- '链式代理-日本住宅'"])
+        for key in ["JP_RESIDENTIAL_SERVER", "JP_RESIDENTIAL_PORT", "JP_RESIDENTIAL_USERNAME", "JP_RESIDENTIAL_PASSWORD"]:
+            self.assertIn(f"${{{key}}}", self.module)
+            self.assertIn(key, self.module.splitlines()[2])
+        self.assertIn("dialer-proxy: '🇯🇵 JP'", self.module)

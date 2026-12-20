@@ -1,0 +1,8 @@
+payload:
+  # Meta Muse 网页版与 Meta 账号登录
+  - 'DOMAIN-SUFFIX,muse.ai'
+  - 'DOMAIN-SUFFIX,meta.ai'
+  - 'DOMAIN-SUFFIX,meta.com'
+  # 用 Facebook / Instagram 账号登录、或 Muse 页面资源走 fbcdn 时再打开（会让这两个站整体走住宅出口）：
+  # - 'DOMAIN-SUFFIX,facebook.com'
+  # - 'DOMAIN-SUFFIX,fbcdn.net'

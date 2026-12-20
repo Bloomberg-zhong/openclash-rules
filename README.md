@@ -97,6 +97,17 @@ rules/claude.yaml
 
 其中不加入检测网站使用的两个 STUN 域名；WebRTC 由上述受保护设备的 UDP 拒绝规则与 QUIC 禁用共同防护。NTP 保持正常分流，不再使用住宅出口。规则末尾同时保留 Anthropic IPv4、IPv6 网段和 ASN 兜底，其中 IPv6 当前会被覆写模块的全局 IPv6 开关阻断，不会形成旁路。
 
+## Meta Muse 走日本住宅出口
+
+同一个覆写模块里还有一条日本住宅链：`rules/muse.yaml`（`muse.ai`、`meta.ai`、`meta.com`）→ `🦋 Muse` → `链式代理-日本住宅`（经 `🇯🇵 JP` 拨出）。
+`🦋 Muse` 只有这一个成员，不通时直接失败，不回落新加坡。规则排在 Claude / OpenAI 前面，Claude / OpenAI 仍走新加坡住宅链。
+
+环境变量多四个键，八个都要填（端口为空时配置起不来）：
+
+```text
+JP_RESIDENTIAL_SERVER=5.6.7.8;JP_RESIDENTIAL_PORT=7777;JP_RESIDENTIAL_USERNAME=xxx;JP_RESIDENTIAL_PASSWORD=xxx
+```
+
 ## 使用方法
 
 1. 在 GitHub 新建一个空仓库，例如 `openclash-rules`。
