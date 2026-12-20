@@ -38,6 +38,7 @@ AI_RULES = [
     f"GEOSITE,openai,{AI_POLICY}",
 ]
 MUSE_RULE = "RULE-SET,muse,🦋 Muse"
+DIRECT_RULE = "RULE-SET,direct,DIRECT"
 DOMESTIC_DOH = ["https://223.5.5.5/dns-query", "https://1.12.12.12/dns-query"]
 RESIDENTIAL_ENV = [
     "RESIDENTIAL_SERVER",
@@ -152,12 +153,13 @@ class ChainConfigTests(unittest.TestCase):
         # AI 规则前面只允许出现 REJECT、只匹配 Tailscale 的放行规则，
         # 或 Muse 规则集（下面核对它不含任何 Claude / OpenAI 域名），
         # 这些都不可能把 Claude / OpenAI 送到普通节点或直连。
-        muse = (ROOT / "rules" / "muse.yaml").read_text(encoding="utf-8").lower()
-        for word in ["anthropic", "claude", "openai", "chatgpt", "oai"]:
-            self.assertNotIn(word, muse)
+        for name in ["muse", "direct"]:
+            listed = (ROOT / "rules" / f"{name}.yaml").read_text(encoding="utf-8").lower()
+            for word in ["anthropic", "claude", "openai", "chatgpt", "oai"]:
+                self.assertNotIn(word, listed)
         for rule in rules[:ai_start]:
             self.assertTrue(
-                rule.endswith(",REJECT") or rule in TAILSCALE_RULES or rule == MUSE_RULE,
+                rule.endswith(",REJECT") or rule in TAILSCALE_RULES or rule in (MUSE_RULE, DIRECT_RULE),
                 f"rule ahead of AI rules may divert AI traffic: {rule}",
             )
 
@@ -367,3 +369,17 @@ class MuseChainTests(unittest.TestCase):
             self.assertIn(f"${{{key}}}", self.module)
             self.assertIn(key, self.module.splitlines()[2])
         self.assertIn("dialer-proxy: '🇯🇵 JP'", self.module)
+
+
+class DirectWhitelistTests(unittest.TestCase):
+    def test_own_sites_are_direct_before_any_proxy_rule(self) -> None:
+        module = read_module()
+        rules = read_prepended_rules(module)
+        direct = rules.index(DIRECT_RULE)
+        self.assertLess(direct, rules.index(MUSE_RULE))
+        self.assertLess(direct, rules.index(AI_RULES[0]))
+        listed = (ROOT / "rules" / "direct.yaml").read_text(encoding="utf-8")
+        for site in ["comb-ai.top", "combai.cn", "zhumiai.com", "taifanbo.top"]:
+            self.assertIn(f"'+.{site}'", listed)
+        policy = module.split("nameserver-policy!:", 1)[1].split("proxy-server-nameserver", 1)[0]
+        self.assertIn("'rule-set:direct':\n      - 'https://223.5.5.5/dns-query'", policy)

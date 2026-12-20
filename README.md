@@ -183,12 +183,13 @@ GEOSITE,openai
 rules/singapore.yaml：massive.com、盈透 / IBKR 常用域名
 ```
 
-`DIRECT`：
+`DIRECT`（覆写模块也把 `rules/direct.yaml` 插在最前面、DNS 走国内 DoH，任何代理规则都抢不走；内网 192.168.x 由 GEOIP,private 直连）：
 
 ```text
 taifanbo.com
 taifanbo.top
 comb-ai.top（官网 / cloud / demo，火山引擎）
+combai.cn
 zhumiai.com
 ```
 
